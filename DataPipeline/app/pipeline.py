@@ -1,26 +1,27 @@
 import os
 import django
-import sys
+from typing import Dict,List,Any,Tuple
 
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "DataPipeline.settings")
 django.setup()
 
-
 import requests
-from pydantic import ValidationError
+from pydantic import ValidationError,BaseModel
 from app.pydantic_models import *
 from app.models import *
 from prefect import flow,task
+from app.pydantic_models import FundItems
+
 
 
 @task
-def get_API_data(url):
+def get_API_data(url:str)->Dict[str,Any]:
     response = requests.get(url)
     return response.json()
 
 @task
-def validate_data(data):
+def validate_data(data:Dict[str,Any])->List[FundItems]:
     try:
         api_response = FundAPIResponse(**data)
     except ValidationError as e:
@@ -29,9 +30,9 @@ def validate_data(data):
     return api_response.items
 
 @task
-def update_funds_list(api_funds):
-    insert_funds = []
-    update_funds = []
+def update_funds_list(api_funds:List[FundItems]):
+    insert_funds : List[Fund] = []
+    update_funds : List[Tuple[Fund,Dict[str,Any]]] = []
     for api_fund in api_funds:
         try:
             filtered_fund = Fund.objects.get(regNo=api_fund.regNo)
@@ -47,13 +48,13 @@ def update_funds_list(api_funds):
     return insert_funds,update_funds
 
 @task   
-def insert_into_db(insert_funds):
+def insert_into_db(insert_funds:List[Fund]):
     Fund.objects.bulk_create(insert_funds)
-    print(insert_funds)
+#    print(insert_funds)
     print(len(insert_funds),' items inserted!')
 
 @task
-def update_db_funds(update_funds):
+def update_db_funds(update_funds:List[Tuple[Fund,Dict[str,Any]]]):
     for update_fund in update_funds:
         fund = update_fund[0]
         values = update_fund[1]
@@ -62,18 +63,18 @@ def update_db_funds(update_funds):
         fund.netAsset = values['netAsset']
         fund.save()
     
-    print(update_funds)
+ #   print(update_funds)
     print(len(update_funds),' items updated!')
             
 
 @flow
 def run():
-    url = "https://fund.fipiran.ir/api/v1/fund/fundcompare"
+    url = "https://fipiran.ir/services/fund/fundcompare"
     data = get_API_data(url)
     api_funds = validate_data(data)
     insert_funds,update_funds = update_funds_list(api_funds)
     insert_into_db(insert_funds)
     update_db_funds(update_funds)
 
-if __name__ == "__main__":
+def main():
     run()

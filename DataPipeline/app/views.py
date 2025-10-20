@@ -1,5 +1,6 @@
 from django.shortcuts import render,get_object_or_404
 from app.models import *
+from typing import Dict,List,Any,Tuple
 
 # Create your views here.
 def home(request):
@@ -14,7 +15,7 @@ def AUM_by_fund_types():
     fundTypes = set()
     for fund in funds:
         fundTypes.add(fund.fundType)
-    AUM_by_fund_types = {}
+    AUM_by_fund_types : Dict[int,int] = {}
     for fundType in fundTypes:
         AUM = sum(fund.netAsset for fund in funds if fund.fundType == fundType and fund.netAsset)
         AUM_by_fund_types[fundType] = AUM

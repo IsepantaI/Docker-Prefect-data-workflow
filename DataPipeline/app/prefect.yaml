@@ -1,0 +1,16 @@
+name: funds-pipeline
+prefect-version: 3.0.0
+
+deployments:
+  - name: funds_updater
+    entrypoint: ./app/pipeline.py:run
+    work_pool:
+      name: funds-pool
+      type: process
+    schedule:
+      cron: "*/2 * * * *"  
+    parameters: {}
+    infra_overrides:
+      env:
+        DATABASE_URL: postgres://postgres:13802001@db:5432/funds_db
+        PREFECT_API_URL: http://prefect-server:4200/api

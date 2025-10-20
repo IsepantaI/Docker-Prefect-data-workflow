@@ -1,0 +1,72 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: 13802001
+      POSTGRES_DB: funds_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 5
+      start_period: 10s
+
+  prefect-server:
+    image: prefecthq/prefect:3-latest
+    command: prefect server start --host 0.0.0.0 --port 4200
+    environment:
+      PREFECT_API_URL: http://localhost:4200/api
+    ports:
+      - "4200:4200"
+    volumes:
+      - ./app:/app
+
+  worker:
+   build: 
+    context: .
+    dockerfile: Dockerfile.work
+   environment:
+      DATABASE_URL: postgres://postgres:13802001@db:5432/funds_db
+      PREFECT_API_URL: http://prefect-server:4200/api
+   depends_on:
+      db:
+        condition: service_healthy
+      prefect-server:
+        condition: service_started
+   volumes:
+      - .:/app
+   working_dir: /app
+   command: >
+    bash -c "
+    prefect work-pool create funds-pool --type process --overwrite &&
+    prefect deploy --prefect-file ./app/prefect.yaml &&
+    prefect worker start -p 'funds-pool'
+
+    "
+
+
+  web:
+    build: .
+    command: python manage.py runserver 0.0.0.0:8000
+    environment:
+      DATABASE_URL: postgres://postgres:13802001@db:5432/funds_db
+      PREFECT_API_URL: http://prefect-server:4200/api
+    depends_on:
+      db:
+        condition: service_healthy
+      prefect-server:
+        condition: service_started
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app
+    working_dir: /app
+
+volumes:
+  postgres_data:
